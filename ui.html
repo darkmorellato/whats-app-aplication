@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Miplace WhatsApp Manager</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg:        #0f0f17;
+      --surface:   #16161f;
+      --border:    rgba(255,255,255,0.07);
+      --text:      #e8e8f0;
+      --muted:     rgba(232,232,240,0.4);
+      --h: 60px;
+    }
+
+    html, body {
+      height: 60px; /* apenas a topbar — as views ficam embaixo */
+      overflow: hidden;
+      background: var(--bg);
+      font-family: 'DM Sans', sans-serif;
+      -webkit-app-region: drag;
+      user-select: none;
+    }
+
+    #topbar {
+      display: flex;
+      align-items: center;
+      height: var(--h);
+      padding: 0 16px 0 80px; /* 80px para não cobrir os botões macOS */
+      gap: 6px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: relative;
+    }
+
+    /* Windows: sem trafficlights, ajusta padding */
+    @media (not (-webkit-min-device-pixel-ratio: 1.5)) {
+      #topbar { padding-left: 16px; }
+    }
+
+    .logo {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      color: var(--text);
+      text-transform: uppercase;
+      margin-right: 10px;
+      white-space: nowrap;
+      -webkit-app-region: drag;
+    }
+
+    .logo span {
+      color: #25D366;
+    }
+
+    .divider {
+      width: 1px;
+      height: 24px;
+      background: var(--border);
+      margin: 0 8px;
+      flex-shrink: 0;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 4px;
+      flex: 1;
+      -webkit-app-region: no-drag;
+    }
+
+    .tab {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      border: 1px solid transparent;
+      position: relative;
+      -webkit-app-region: no-drag;
+    }
+
+    .tab:hover {
+      background: rgba(255,255,255,0.05);
+      border-color: var(--border);
+    }
+
+    .tab.ativa {
+      background: rgba(37,211,102,0.1);
+      border-color: rgba(37,211,102,0.25);
+    }
+
+    .tab-icone {
+      font-size: 14px;
+      line-height: 1;
+    }
+
+    .tab-nome {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+      white-space: nowrap;
+      transition: color 0.18s;
+    }
+
+    .tab.ativa .tab-nome {
+      color: var(--text);
+    }
+
+    .tab-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--cor);
+      opacity: 0;
+      transition: opacity 0.18s;
+      flex-shrink: 0;
+    }
+
+    .tab.ativa .tab-dot {
+      opacity: 1;
+    }
+
+    .acoes {
+      display: flex;
+      gap: 4px;
+      margin-left: auto;
+      -webkit-app-region: no-drag;
+    }
+
+    .btn-acao {
+      width: 30px;
+      height: 30px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s;
+      font-size: 13px;
+      -webkit-app-region: no-drag;
+    }
+
+    .btn-acao:hover {
+      background: rgba(255,255,255,0.06);
+      color: var(--text);
+    }
+
+    .btn-fechar:hover {
+      background: rgba(231,76,60,0.18);
+      border-color: rgba(231,76,60,0.4);
+      color: #e74c3c;
+    }
+
+    .tab-qr {
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      line-height: 1;
+      padding: 0;
+      transition: all 0.15s;
+      flex-shrink: 0;
+    }
+
+    .tab:hover .tab-qr,
+    .tab.ativa .tab-qr {
+      display: flex;
+    }
+
+    .tab-qr:hover {
+      background: rgba(255,255,255,0.1);
+      border-color: var(--border);
+      color: var(--text);
+    }
+  </style>
+</head>
+<body>
+  <div id="topbar">
+    <div class="logo">Miplace <span>●</span> WA</div>
+    <div class="divider"></div>
+    <div class="tabs" id="tabs"></div>
+    <div class="acoes">
+      <button class="btn-acao" id="btnVoltar" title="Voltar">←</button>
+      <button class="btn-acao" id="btnRecarregar" title="Recarregar">↺</button>
+      <button class="btn-acao btn-fechar" id="btnFechar" title="Fechar aplicação">✕</button>
+    </div>
+  </div>
+
+  <script>
+    const { ipcRenderer } = require('electron');
+
+    const LOJAS = [
+      { id: 1, nome: 'Dom Pedro',       cor: '#1E90FF', icone: '🏪' },
+      { id: 2, nome: 'Realme',      cor: '#FFD700', icone: '🏬' },
+      { id: 3, nome: 'XV',  cor: '#000000', icone: '🏢' },
+      { id: 4, nome: 'Kassouf',   cor: '#FF8C00', icone: '🏦' },
+      { id: 5, nome: 'Premium',     cor: '#363636', icone: '⭐' },
+    ];
+
+    const tabsEl = document.getElementById('tabs');
+    let abaAtiva = 0;
+
+    function renderTabs() {
+      tabsEl.innerHTML = '';
+      LOJAS.forEach((loja, i) => {
+        const tab = document.createElement('div');
+        tab.className = 'tab' + (i === abaAtiva ? ' ativa' : '');
+        tab.innerHTML = `
+          <span class="tab-dot" style="--cor: ${loja.cor}"></span>
+          <span class="tab-icone">${loja.icone}</span>
+          <span class="tab-nome">${loja.nome}</span>
+          <button class="tab-qr" title="Abrir QR Code — ${loja.nome}">⬜</button>
+        `;
+        tab.addEventListener('click', (e) => {
+          if (e.target.closest('.tab-qr')) return;
+          ipcRenderer.send('trocar-aba', i);
+        });
+        tab.querySelector('.tab-qr').addEventListener('click', (e) => {
+          e.stopPropagation();
+          ipcRenderer.send('abrir-qr', i);
+        });
+        tabsEl.appendChild(tab);
+      });
+    }
+
+    ipcRenderer.on('aba-ativa', (event, index) => {
+      abaAtiva = index;
+      renderTabs();
+    });
+
+    document.getElementById('btnVoltar').addEventListener('click', () => {
+      ipcRenderer.send('voltar');
+    });
+
+    document.getElementById('btnRecarregar').addEventListener('click', () => {
+      ipcRenderer.send('recarregar');
+    });
+
+    document.getElementById('btnFechar').addEventListener('click', () => {
+      ipcRenderer.send('fechar-app');
+    });
+
+    renderTabs();
+  </script>
+</body>
+</html>
